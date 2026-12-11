@@ -98,24 +98,29 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="CurrentTitle" Grid.ColumnSpan="2" Text="Player" TextTrimming="CharacterEllipsis"
                                        VerticalAlignment="Top" FontSize="20" FontWeight="SemiBold"/>
-                            <StackPanel x:Name="ProgramGuidePanel" Grid.Column="1" Margin="24,0,0,0"
-                                        Visibility="Collapsed"
-                                        AutomationProperties.Name="Now and next program guide">
+                            <Grid x:Name="ProgramGuidePanel" Grid.Column="1" Margin="24,0,0,0"
+                                  Visibility="Collapsed"
+                                  AutomationProperties.Name="Now and next program guide">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="3*"/>
+                                    <ColumnDefinition Width="2.5*"/>
+                                </Grid.ColumnDefinitions>
                                 <Grid x:Name="NowProgramRow" Visibility="Collapsed">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock x:Name="NowProgram" TextTrimming="CharacterEllipsis"
-                                               FontSize="13" FontWeight="SemiBold"/>
+                                               VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"/>
                                     <TextBlock x:Name="NowProgramElapsed" Grid.Column="1" Margin="12,0,0,0"
                                                VerticalAlignment="Center" FontSize="12"
                                                Foreground="{StaticResource Muted}"
                                                ToolTip="Time since the scheduled start"/>
                                 </Grid>
-                                <TextBlock x:Name="NextProgram" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"
+                                <TextBlock x:Name="NextProgram" Grid.Column="1" Margin="12,0,0,0"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                            FontSize="12" Foreground="{StaticResource Muted}"/>
-                            </StackPanel>
+                            </Grid>
                         </Grid>
                         <TextBlock x:Name="PlaybackStatus" Margin="0,4,0,0" Visibility="Collapsed"
                                    Foreground="{StaticResource Muted}"/>

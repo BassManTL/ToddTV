@@ -464,6 +464,9 @@ public partial class MainWindow : Window
             : $"Next {next.StartUtc.ToLocalTime():t}: {next.Title}";
         NextProgram.ToolTip = next?.Title;
         NextProgram.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetColumnSpan(NowProgramRow, next is null ? 2 : 1);
+        Grid.SetColumn(NextProgram, current is null ? 0 : 1);
+        Grid.SetColumnSpan(NextProgram, current is null ? 2 : 1);
         Grid.SetColumnSpan(CurrentTitle, 1);
         ProgramGuidePanel.Visibility = Visibility.Visible;
     }
