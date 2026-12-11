@@ -450,12 +450,21 @@ public partial class MainWindow : Window
 
         NowProgram.Text = current is null ? string.Empty : $"Now: {current.Title}";
         NowProgram.ToolTip = current?.Title;
-        NowProgram.Visibility = current is null ? Visibility.Collapsed : Visibility.Visible;
+        NowProgramRow.Visibility = current is null ? Visibility.Collapsed : Visibility.Visible;
+        NowProgramElapsed.Text = string.Empty;
+        if (current is not null)
+        {
+            var elapsedMinutes = (long)(now - current.StartUtc).TotalMinutes;
+            NowProgramElapsed.Text = elapsedMinutes < 60
+                ? $"{elapsedMinutes}m elapsed"
+                : $"{elapsedMinutes / 60}h {elapsedMinutes % 60:00}m elapsed";
+        }
         NextProgram.Text = next is null
             ? string.Empty
             : $"Next {next.StartUtc.ToLocalTime():t}: {next.Title}";
         NextProgram.ToolTip = next?.Title;
         NextProgram.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetColumnSpan(CurrentTitle, 1);
         ProgramGuidePanel.Visibility = Visibility.Visible;
     }
 
@@ -475,11 +484,13 @@ public partial class MainWindow : Window
     {
         NowProgram.Text = string.Empty;
         NowProgram.ToolTip = null;
-        NowProgram.Visibility = Visibility.Collapsed;
+        NowProgramElapsed.Text = string.Empty;
+        NowProgramRow.Visibility = Visibility.Collapsed;
         NextProgram.Text = string.Empty;
         NextProgram.ToolTip = null;
         NextProgram.Visibility = Visibility.Collapsed;
         ProgramGuidePanel.Visibility = Visibility.Collapsed;
+        Grid.SetColumnSpan(CurrentTitle, 2);
     }
 
     private async Task StartPlaybackAttemptAsync(
