@@ -1,0 +1,11 @@
+bin/
+obj/
+dist/
+.vs/
+*.user
+
+# Private IPTV credentials/configuration (keep the public example includable).
+**/xtream.json
+**/xtream.private*.json
+**/xtream.local*.json
+!**/xtream.example.json

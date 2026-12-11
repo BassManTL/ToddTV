@@ -1,0 +1,43 @@
+ToddTV
+
+Extract the complete ZIP and run ToddTV.exe in the ToddTV folder.
+The player uses the media components and .NET Framework included with
+standard 64-bit Windows 11. With no personal configuration, it loads the
+public IPTV-org English playlist.
+
+Configuration template
+----------------------
+The included xtream.example.json is a safe public example containing only
+the IPTV-org English playlist. To create a local configuration, copy it to
+xtream.json beside ToddTV.exe or to %LOCALAPPDATA%\ToddTV\xtream.json.
+The local-app-data file takes precedence when both exist. Restart ToddTV
+after editing the file.
+
+To add an Xtream account, use this structure in your local xtream.json and
+replace the example server, username, and password with your provider's
+values. Add more account objects to the same accounts array if needed.
+
+{
+  "accounts": [
+    {
+      "name": "My provider",
+      "serverUrl": "https://provider.example.com",
+      "username": "YOUR_USERNAME",
+      "password": "YOUR_PASSWORD"
+    }
+  ],
+  "playlists": [
+    "https://iptv-org.github.io/iptv/languages/eng.m3u"
+  ]
+}
+
+Select a channel to start watching. The banner shows the current and
+upcoming programs when the playlist or Xtream account provides a guide.
+Guide data loads in the background.
+
+The readout beside Volume shows the encoding information Windows reports.
+If an Xtream channel plays audio but Windows reports no video, ToddTV tries
+the provider's direct stream when offered. If that retry cannot show video,
+ToddTV restores the original audio.
+
+The ZIP contains no personal account file. Keep your xtream.json private.
