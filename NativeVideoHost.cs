@@ -27,6 +27,9 @@ public sealed class NativeVideoHost : HwndHost
     private CompositionSurfaceBrush? _surfaceBrush;
     private MediaPlayerSurface? _playerSurface;
     private MediaPlayer? _pendingPlayer;
+    private MediaPlayer? _surfacePlayer;
+    private uint _surfaceWidth;
+    private uint _surfaceHeight;
 
     internal void EnsureComposition()
     {
@@ -36,16 +39,39 @@ public sealed class NativeVideoHost : HwndHost
 
     internal void AttachPlayer(MediaPlayer player)
     {
-        _pendingPlayer = player;
+        if (!ReferenceEquals(_pendingPlayer, player))
+        {
+            _pendingPlayer = player;
+            ReleasePlayerSurface();
+        }
+        EnsureComposition();
+    }
+
+    internal void UpdatePlayerSurface(MediaPlayer player, uint naturalWidth, uint naturalHeight)
+    {
+        if (!ReferenceEquals(_pendingPlayer, player) ||
+            naturalWidth == 0 ||
+            naturalHeight == 0)
+            return;
+
         EnsureComposition();
         if (_compositor is null || _videoVisual is null)
             return;
 
+        if (ReferenceEquals(_surfacePlayer, player) &&
+            _surfaceWidth == naturalWidth &&
+            _surfaceHeight == naturalHeight)
+            return;
+
         ReleasePlayerSurface();
+        player.SetSurfaceSize(new Windows.Foundation.Size(naturalWidth, naturalHeight));
         _playerSurface = player.GetSurface(_compositor);
         _surfaceBrush = _compositor.CreateSurfaceBrush(_playerSurface.CompositionSurface);
         _surfaceBrush.Stretch = CompositionStretch.Uniform;
         _videoVisual.Brush = _surfaceBrush;
+        _surfacePlayer = player;
+        _surfaceWidth = naturalWidth;
+        _surfaceHeight = naturalHeight;
     }
 
     internal void DetachPlayer()
@@ -152,6 +178,9 @@ public sealed class NativeVideoHost : HwndHost
         _surfaceBrush = null;
         _playerSurface?.Dispose();
         _playerSurface = null;
+        _surfacePlayer = null;
+        _surfaceWidth = 0;
+        _surfaceHeight = 0;
     }
 
     private void ReleaseComposition()

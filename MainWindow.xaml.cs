@@ -1,11 +1,14 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Windows.Automation;
 using System.Windows.Data;
 using System.Windows.Interop;
+using Windows.Foundation;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.Media.Streaming.Adaptive;
+using Windows.Storage.Streams;
 using Windows.Web.Http;
 using ToddTV.Models;
 using ToddTV.Services;
@@ -16,6 +19,8 @@ public partial class MainWindow : Window
 {
     private const string AllGroups = "All groups";
     private const int DwmUseImmersiveDarkMode = 20;
+    private const int MaximumAudioSyncStepMs = 1000;
+    private const int MaximumAdaptiveSegmentBytes = 32 * 1024 * 1024;
 
     private ICollectionView? _channels;
     private readonly FavoritesStore _favorites = new();
@@ -25,6 +30,8 @@ public partial class MainWindow : Window
     private MediaPlaybackItem? _playbackItem;
     private AdaptiveMediaSource? _adaptiveMediaSource;
     private Windows.Web.Http.HttpClient? _adaptiveHttpClient;
+    private CancellationTokenSource? _adaptiveDownloadLifetime;
+    private TypedEventHandler<AdaptiveMediaSource, AdaptiveMediaSourceDownloadRequestedEventArgs>? _adaptiveDownloadHandler;
     private CancellationTokenSource? _encodingDelay;
     private CancellationTokenSource? _transportTimeout;
     private bool _videoNoticeMatured;
@@ -35,6 +42,12 @@ public partial class MainWindow : Window
     private PlaybackAttemptKind _activeAttemptKind;
     private bool _fallbackAttempted;
     private bool _directVideoConfirmed;
+    private bool _resyncInProgress;
+    private Channel? _audioSyncChannel;
+    private int _audioSyncPendingOffsetMs;
+    private int _audioSyncAppliedOffsetMs;
+    private bool _audioSyncTsCandidate;
+    private bool _audioSyncPatchConfirmed;
     private long _playlistLoadGeneration;
     private WindowState _previousWindowState;
     private bool _fullscreen;
@@ -346,9 +359,17 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void StartPlayback(Channel channel)
+    private async void StartPlayback(Channel channel, bool isManualResync = false)
     {
+        if (!ReferenceEquals(channel, _audioSyncChannel))
+        {
+            _audioSyncChannel = channel;
+            _audioSyncPendingOffsetMs = 0;
+            _audioSyncAppliedOffsetMs = 0;
+            UpdateAudioSyncDisplay("Available only for regular, unencrypted HLS MPEG-TS with H.264/AAC.");
+        }
         StopPlayback();
+        _resyncInProgress = isManualResync;
         var version = Interlocked.Increment(ref _playbackVersion);
         _activeChannel = channel;
         _fallbackAttempted = false;
@@ -359,6 +380,8 @@ public partial class MainWindow : Window
         IdlePanel.Visibility = Visibility.Collapsed;
         LoadingPanel.Visibility = Visibility.Visible;
         PlaybackErrorPanel.Visibility = Visibility.Collapsed;
+        UpdateAudioSyncDisplay();
+        UpdateResyncButton();
         _ = RefreshProgramGuideAsync(channel, version);
         await StartPlaybackAttemptAsync(channel, channel.StreamUri, version, PlaybackAttemptKind.Primary);
     }
@@ -503,7 +526,7 @@ public partial class MainWindow : Window
         _activeAttemptKind = kind;
         try
         {
-            var sourceAttempt = await CreateMediaSourceAsync(channel, streamUri);
+            var sourceAttempt = await CreateMediaSourceAsync(channel, streamUri, version, attemptVersion, kind);
             if (!IsCurrentAttempt(version, attemptVersion, channel))
             {
                 sourceAttempt.Dispose();
@@ -513,6 +536,8 @@ public partial class MainWindow : Window
             _mediaSource = sourceAttempt.Source;
             _adaptiveMediaSource = sourceAttempt.AdaptiveSource;
             _adaptiveHttpClient = sourceAttempt.HttpClient;
+            _adaptiveDownloadLifetime = sourceAttempt.DownloadLifetime;
+            _adaptiveDownloadHandler = sourceAttempt.DownloadHandler;
             var playbackItem = new MediaPlaybackItem(sourceAttempt.Source);
             _playbackItem = playbackItem;
             var player = new MediaPlayer
@@ -533,6 +558,7 @@ public partial class MainWindow : Window
                 }
                 UpdateEncodingReadout(player, playbackItem, delayedVideoNotice: false);
                 UpdateEncodingDelay(version, attemptVersion, player, playbackItem);
+                UpdateResyncButton();
             });
             player.MediaFailed += (_, args) => UpdatePlayback(version, attemptVersion, () =>
                 HandleAttemptFailure(channel, version, attemptVersion, kind));
@@ -549,6 +575,10 @@ public partial class MainWindow : Window
                 ShowVideoWhenAvailable(player);
                 ConfirmDirectVideoIfAvailable(player, attemptVersion);
                 UpdateEncodingDelay(version, attemptVersion, player, playbackItem);
+                if (player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing)
+                    _resyncInProgress = false;
+                UpdateAudioSyncDisplay();
+                UpdateResyncButton();
             });
             playbackItem.AudioTracksChanged += (_, _) => UpdatePlayback(version, attemptVersion, () =>
             {
@@ -579,14 +609,17 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task<MediaSourceAttempt> CreateMediaSourceAsync(Channel channel, Uri streamUri)
+    private async Task<MediaSourceAttempt> CreateMediaSourceAsync(
+        Channel channel, Uri streamUri, long version, long attemptVersion, PlaybackAttemptKind kind)
     {
         if (!IsHlsUri(streamUri))
-            return new MediaSourceAttempt(MediaSource.CreateFromUri(streamUri), null, null);
+            return new MediaSourceAttempt(MediaSource.CreateFromUri(streamUri), null, null, null, null);
 
         var client = new Windows.Web.Http.HttpClient();
         AdaptiveMediaSource? adaptiveSource = null;
         MediaSource? source = null;
+        CancellationTokenSource? downloadLifetime = null;
+        TypedEventHandler<AdaptiveMediaSource, AdaptiveMediaSourceDownloadRequestedEventArgs>? downloadHandler = null;
         try
         {
             client.DefaultRequestHeaders.UserAgent.ParseAdd("ToddTV/1.0 (Windows Playback)");
@@ -603,11 +636,38 @@ public partial class MainWindow : Window
             if (result.Status != AdaptiveMediaSourceCreationStatus.Success || adaptiveSource is null)
                 throw new InvalidOperationException($"Windows adaptive media could not open this HLS stream ({result.Status}).");
 
+            var signedOffset = _audioSyncAppliedOffsetMs;
+            if (kind != PlaybackAttemptKind.DirectFallback && ReferenceEquals(channel, _audioSyncChannel))
+            {
+                downloadLifetime = new CancellationTokenSource();
+                var token = downloadLifetime.Token;
+                downloadHandler = (adaptiveSender, args) =>
+                {
+                    if (args.ResourceType != AdaptiveMediaSourceResourceType.MediaSegment ||
+                        !args.ResourceUri.AbsolutePath.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) ||
+                        args.ResourceByteRangeOffset.HasValue || args.ResourceByteRangeLength.HasValue)
+                        return;
+
+                    ReportAudioSyncCandidate(channel, version, attemptVersion);
+                    if (signedOffset == 0)
+                        return;
+
+                    var deferral = args.GetDeferral();
+                    _ = HandleAudioSyncSegmentAsync(
+                        args, client, channel, version, attemptVersion, signedOffset, token, deferral);
+                };
+                adaptiveSource.DownloadRequested += downloadHandler;
+            }
+
             source = MediaSource.CreateFromAdaptiveMediaSource(adaptiveSource);
-            return new MediaSourceAttempt(source, adaptiveSource, client);
+            return new MediaSourceAttempt(source, adaptiveSource, client, downloadLifetime, downloadHandler);
         }
         catch
         {
+            downloadLifetime?.Cancel();
+            if (adaptiveSource is not null && downloadHandler is not null)
+                adaptiveSource.DownloadRequested -= downloadHandler;
+            downloadLifetime?.Dispose();
             source?.Dispose();
             adaptiveSource?.Dispose();
             client.Dispose();
@@ -617,6 +677,119 @@ public partial class MainWindow : Window
 
     private static bool IsHlsUri(Uri uri) =>
         uri.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase);
+
+    private async Task HandleAudioSyncSegmentAsync(
+        AdaptiveMediaSourceDownloadRequestedEventArgs args,
+        Windows.Web.Http.HttpClient client,
+        Channel channel,
+        long version,
+        long attemptVersion,
+        int signedOffset,
+        CancellationToken cancellationToken,
+        AdaptiveMediaSourceDownloadRequestedDeferral deferral)
+    {
+        try
+        {
+            using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            request.CancelAfter(TimeSpan.FromSeconds(10));
+            var original = await DownloadAdaptiveSegmentAsync(client, args.ResourceUri, request.Token);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!IsCurrentAttempt(version, attemptVersion, channel) || _audioSyncAppliedOffsetMs != signedOffset)
+                return;
+
+            var applied = MpegTsTiming.TryApplySignedOffset(
+                original, signedOffset, out var replacement, out var result);
+            // Supplying even the unmodified bytes avoids a second successful GET while
+            // preserving stock content whenever the parser declines the segment.
+            args.Result.Buffer = replacement.AsBuffer();
+            args.Result.ContentType = "video/mp2t";
+            if (applied)
+            {
+                var correction = signedOffset > 0
+                    ? $"Audio delayed {signedOffset} ms"
+                    : $"Video delayed {Math.Abs(signedOffset)} ms";
+                ReportAudioSyncStatus(
+                    channel, version, attemptVersion, signedOffset,
+                    $"{correction} on compatible MPEG-TS segments.", patchConfirmed: true);
+            }
+            else
+            {
+                ReportAudioSyncStatus(
+                    channel, version, attemptVersion, signedOffset,
+                    $"Audio sync unsupported for this segment ({result.Detail}) Playback is unchanged.");
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception)
+        {
+            ReportAudioSyncStatus(
+                channel, version, attemptVersion, signedOffset,
+                "Audio sync could not inspect this segment; stock playback continues.");
+        }
+        finally
+        {
+            deferral.Complete();
+        }
+    }
+
+    private static async Task<byte[]> DownloadAdaptiveSegmentAsync(
+        Windows.Web.Http.HttpClient client, Uri uri, CancellationToken cancellationToken)
+    {
+        using var response = await client.GetAsync(uri, Windows.Web.Http.HttpCompletionOption.ResponseHeadersRead)
+            .AsTask(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw new IOException("Media segment request failed.");
+
+        var contentLength = response.Content.Headers.ContentLength;
+        if (contentLength.HasValue && contentLength.Value > MaximumAdaptiveSegmentBytes)
+            throw new InvalidDataException("Media segment exceeds the pilot size limit.");
+
+        using var input = await response.Content.ReadAsInputStreamAsync().AsTask(cancellationToken);
+        using var reader = new DataReader(input) { InputStreamOptions = InputStreamOptions.Partial };
+        using var output = new MemoryStream();
+        while (true)
+        {
+            var loaded = await reader.LoadAsync(64 * 1024).AsTask(cancellationToken);
+            if (loaded == 0)
+                break;
+            if (output.Length + loaded > MaximumAdaptiveSegmentBytes)
+                throw new InvalidDataException("Media segment exceeds the pilot size limit.");
+            var chunk = new byte[(int)loaded];
+            reader.ReadBytes(chunk);
+            output.Write(chunk, 0, chunk.Length);
+        }
+        return output.ToArray();
+    }
+
+    private void ReportAudioSyncStatus(
+        Channel channel, long version, long attemptVersion, int signedOffset, string status,
+        bool patchConfirmed = false)
+    {
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            if (IsCurrentAttempt(version, attemptVersion, channel) && _audioSyncAppliedOffsetMs == signedOffset)
+            {
+                if (patchConfirmed)
+                    _audioSyncPatchConfirmed = true;
+                UpdateAudioSyncDisplay(status);
+            }
+        });
+    }
+
+    private void ReportAudioSyncCandidate(Channel channel, long version, long attemptVersion)
+    {
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            if (!IsCurrentAttempt(version, attemptVersion, channel))
+                return;
+            _audioSyncTsCandidate = true;
+            UpdateAudioSyncDisplay(_audioSyncAppliedOffsetMs == 0
+                ? "MPEG-TS media segments detected. Apply a signed offset to verify H.264/AAC timing support."
+                : null);
+        });
+    }
 
     private bool IsCurrentAttempt(long version, long attemptVersion, Channel channel) =>
         version == Interlocked.Read(ref _playbackVersion) &&
@@ -638,7 +811,13 @@ public partial class MainWindow : Window
             player.PlaybackSession.NaturalVideoWidth > 0 &&
             player.PlaybackSession.NaturalVideoHeight > 0 &&
             player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing)
+        {
+            Video.UpdatePlayerSurface(
+                player,
+                player.PlaybackSession.NaturalVideoWidth,
+                player.PlaybackSession.NaturalVideoHeight);
             Video.SetPresentationVisible(true);
+        }
     }
 
     private void ConfirmDirectVideoIfAvailable(MediaPlayer player, long attemptVersion)
@@ -997,6 +1176,8 @@ public partial class MainWindow : Window
     private void ReleasePlaybackResources()
     {
         Interlocked.Increment(ref _attemptVersion);
+        _audioSyncTsCandidate = false;
+        _audioSyncPatchConfirmed = false;
         CancelEncodingDelay();
         CancelTransportTimeout();
         _videoNoticeMatured = false;
@@ -1014,21 +1195,34 @@ public partial class MainWindow : Window
         _playbackItem = null;
         _mediaSource?.Dispose();
         _mediaSource = null;
+        var adaptiveSource = _adaptiveMediaSource;
+        var downloadHandler = _adaptiveDownloadHandler;
+        _adaptiveDownloadHandler = null;
+        var downloadLifetime = _adaptiveDownloadLifetime;
+        _adaptiveDownloadLifetime = null;
+        downloadLifetime?.Cancel();
+        if (adaptiveSource is not null && downloadHandler is not null)
+            adaptiveSource.DownloadRequested -= downloadHandler;
         _adaptiveMediaSource?.Dispose();
         _adaptiveMediaSource = null;
         _adaptiveHttpClient?.Dispose();
         _adaptiveHttpClient = null;
+        downloadLifetime?.Dispose();
+        UpdateAudioSyncDisplay();
+        UpdateResyncButton();
     }
 
     private void StopPlayback()
     {
         Interlocked.Increment(ref _playbackVersion);
         _activeChannel = null;
+        _resyncInProgress = false;
         CancelProgramGuideSelection();
         _activeAttemptKind = PlaybackAttemptKind.None;
         _fallbackAttempted = false;
         _directVideoConfirmed = false;
         ReleasePlaybackResources();
+        UpdateAudioSyncDisplay();
     }
 
     private void SetIdle(string status)
@@ -1065,6 +1259,124 @@ public partial class MainWindow : Window
             _muted = _player.IsMuted;
         }
         MuteButton.Content = _muted ? "Unmute" : "Mute";
+    }
+
+    private void AudioSync_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateAudioSyncDisplay();
+        AudioSyncPopup.IsOpen = true;
+    }
+
+    private void AudioEarlier_Click(object sender, RoutedEventArgs e)
+    {
+        _audioSyncPendingOffsetMs = Math.Max(
+            -MaximumAudioSyncStepMs, _audioSyncPendingOffsetMs - 50);
+        UpdateAudioSyncDisplay(
+            $"Pending: audio {Math.Abs(_audioSyncPendingOffsetMs)} ms earlier (video delayed). Choose Apply once.");
+    }
+
+    private void AudioLater_Click(object sender, RoutedEventArgs e)
+    {
+        _audioSyncPendingOffsetMs = Math.Min(
+            MaximumAudioSyncStepMs, _audioSyncPendingOffsetMs + 50);
+        UpdateAudioSyncDisplay(
+            $"Pending: audio {_audioSyncPendingOffsetMs} ms later (audio delayed). Choose Apply once.");
+    }
+
+    private async void ApplyAudioSync_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeChannel is null || !IsHlsUri(_activeChannel.StreamUri) ||
+            !_audioSyncTsCandidate || _resyncInProgress)
+            return;
+
+        _audioSyncAppliedOffsetMs = _audioSyncPendingOffsetMs;
+        AudioSyncPopup.IsOpen = false;
+        var status = _audioSyncAppliedOffsetMs == 0
+            ? "Audio sync reset; reconnecting without segment changes…"
+            : "Reconnecting and checking MPEG-TS segments…";
+        await ReconnectCurrentChannelAsync(status);
+    }
+
+    private async void ResetAudioSync_Click(object sender, RoutedEventArgs e)
+    {
+        _audioSyncPendingOffsetMs = 0;
+        var shouldReconnect = _audioSyncAppliedOffsetMs != 0 &&
+                              _activeChannel is not null && IsHlsUri(_activeChannel.StreamUri) &&
+                              !_resyncInProgress;
+        _audioSyncAppliedOffsetMs = 0;
+        AudioSyncPopup.IsOpen = false;
+        UpdateAudioSyncDisplay("Audio sync reset.");
+        if (shouldReconnect)
+            await ReconnectCurrentChannelAsync("Audio sync reset; reconnecting without segment changes…");
+    }
+
+    private void UpdateAudioSyncDisplay(string? status = null)
+    {
+        if (AudioSyncButton is null)
+            return;
+
+        var isHls = _activeChannel is not null && IsHlsUri(_activeChannel.StreamUri);
+        var isCandidate = isHls && _audioSyncTsCandidate;
+        var canOpenForReset = isHls && (_audioSyncPendingOffsetMs != 0 || _audioSyncAppliedOffsetMs != 0);
+        AudioSyncButton.IsEnabled = (isCandidate || canOpenForReset) && !_resyncInProgress;
+        AudioSyncButton.Content = _audioSyncAppliedOffsetMs == 0 || !_audioSyncPatchConfirmed
+            ? "A/V Sync"
+            : $"Sync {_audioSyncAppliedOffsetMs:+#;-#} ms";
+        AudioSyncOffsetText.Text = _audioSyncPendingOffsetMs == 0
+            ? "0 ms"
+            : $"{_audioSyncPendingOffsetMs:+#;-#} ms";
+        AudioEarlierButton.IsEnabled = isCandidate && _audioSyncPendingOffsetMs > -MaximumAudioSyncStepMs;
+        AudioLaterButton.IsEnabled = isCandidate && _audioSyncPendingOffsetMs < MaximumAudioSyncStepMs;
+        ApplyAudioSyncButton.IsEnabled = isCandidate && !_resyncInProgress &&
+                                         _audioSyncPendingOffsetMs != _audioSyncAppliedOffsetMs;
+        ResetAudioSyncButton.IsEnabled = isHls && !_resyncInProgress &&
+                                         (_audioSyncPendingOffsetMs != 0 || _audioSyncAppliedOffsetMs != 0);
+        if (status is not null)
+            AudioSyncStatusText.Text = status;
+    }
+
+    private async void Resync_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CanResync())
+            return;
+        await ReconnectCurrentChannelAsync("Reconnecting…");
+    }
+
+    private async Task ReconnectCurrentChannelAsync(string status)
+    {
+        var channel = _activeChannel;
+        if (channel is null)
+            return;
+
+        StopPlayback();
+        _resyncInProgress = true;
+        _activeChannel = channel;
+        var version = Interlocked.Read(ref _playbackVersion);
+        CurrentTitle.Text = channel.Name;
+        IdlePanel.Visibility = Visibility.Collapsed;
+        LoadingPanel.Visibility = Visibility.Visible;
+        PlaybackErrorPanel.Visibility = Visibility.Collapsed;
+        PlaybackStatus.Text = status;
+        PlaybackStatus.Visibility = Visibility.Visible;
+        UpdateAudioSyncDisplay(status);
+        UpdateResyncButton();
+
+        await Task.Delay(TimeSpan.FromMilliseconds(250));
+        if (!IsCurrentSelection(version, channel))
+            return;
+
+        StartPlayback(channel, isManualResync: true);
+    }
+
+    private bool CanResync() =>
+        !_resyncInProgress &&
+        _activeChannel is not null &&
+        _player?.PlaybackSession.PlaybackState == MediaPlaybackState.Playing;
+
+    private void UpdateResyncButton()
+    {
+        if (ResyncButton is not null)
+            ResyncButton.IsEnabled = CanResync();
     }
 
     private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -1124,17 +1436,25 @@ public partial class MainWindow : Window
     private sealed class MediaSourceAttempt(
         MediaSource source,
         AdaptiveMediaSource? adaptiveSource,
-        Windows.Web.Http.HttpClient? httpClient) : IDisposable
+        Windows.Web.Http.HttpClient? httpClient,
+        CancellationTokenSource? downloadLifetime,
+        TypedEventHandler<AdaptiveMediaSource, AdaptiveMediaSourceDownloadRequestedEventArgs>? downloadHandler) : IDisposable
     {
         public MediaSource Source { get; } = source;
         public AdaptiveMediaSource? AdaptiveSource { get; } = adaptiveSource;
         public Windows.Web.Http.HttpClient? HttpClient { get; } = httpClient;
+        public CancellationTokenSource? DownloadLifetime { get; } = downloadLifetime;
+        public TypedEventHandler<AdaptiveMediaSource, AdaptiveMediaSourceDownloadRequestedEventArgs>? DownloadHandler { get; } = downloadHandler;
 
         public void Dispose()
         {
+            DownloadLifetime?.Cancel();
+            if (AdaptiveSource is not null && DownloadHandler is not null)
+                AdaptiveSource.DownloadRequested -= DownloadHandler;
             Source.Dispose();
             AdaptiveSource?.Dispose();
             HttpClient?.Dispose();
+            DownloadLifetime?.Dispose();
         }
     }
 }
