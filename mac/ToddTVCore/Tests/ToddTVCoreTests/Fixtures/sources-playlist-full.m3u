@@ -1,0 +1,13 @@
+#EXTM3U x-tvg-url="https://guide.example.com/epg.xml.gz, http://guide.example.com/other.xml ,ftp://nope.example.com/x.xml,https://guide.example.com/epg.xml.gz" url-tvg='https://guide2.example.com/e.xml'
+#EXTINF:-1 tvg-id="news.one" tvg-logo="https://img.example.com/news.png" group-title="News;World",News One, Live
+#EXTVLCOPT:http-user-agent=CustomAgent/1.0 (a=b)
+#EXTVLCOPT:http-referrer=https://referrer.example.com/
+https://stream.example.com/news/index.m3u8
+#EXTINF:-1 tvg-name="Sport, Two" group-title="Sports",Sports Two
+/relative/sports.m3u8
+#EXTINF:-1,Plain Channel
+https://stream.example.com:8443/plain.ts
+https://stream.example.com/lists/Named%20Stream.m3u8
+rtmp://stream.example.com/live/not-http
+#EXTINF:-1 tvg-id="  " group-title="Blank guide id",Blank Guide
+https://stream.example.com/blank.m3u8

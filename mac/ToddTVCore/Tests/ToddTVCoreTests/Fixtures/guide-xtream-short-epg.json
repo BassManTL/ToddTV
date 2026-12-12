@@ -1,0 +1,43 @@
+{
+  "epg_listings": [
+    {
+      "id": "301",
+      "epg_id": "12",
+      "title": "TWlkZGF5IE5ld3M=",
+      "lang": "en",
+      "start": "2025-01-15 11:30:00",
+      "end": "2025-01-15 12:30:00",
+      "description": "SGVhZGxpbmVzIGFuZCB3ZWF0aGVyLg==",
+      "channel_id": "news.one",
+      "start_timestamp": "1736940600",
+      "stop_timestamp": "1736944200",
+      "now_playing": 1,
+      "has_archive": 0
+    },
+    {
+      "id": "302",
+      "epg_id": "12",
+      "title": "Evening News",
+      "lang": "en",
+      "start": "2025-01-15 12:30:00",
+      "end": "2025-01-15 13:00:00",
+      "description": "",
+      "channel_id": "news.one",
+      "start_timestamp": 1736944200,
+      "stop_timestamp": 1736946000,
+      "now_playing": 0,
+      "has_archive": 0
+    },
+    {
+      "id": "303",
+      "epg_id": "12",
+      "title": "Weather Outlook",
+      "lang": "en",
+      "start": "2025-01-15T13:00:00+00:00",
+      "end": "2025-01-15T13:15:00Z",
+      "channel_id": "news.one",
+      "now_playing": 0,
+      "has_archive": 0
+    }
+  ]
+}
