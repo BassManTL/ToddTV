@@ -1,0 +1,72 @@
+ToddTV
+
+Extract the ZIP and drag ToddTV.app into your Applications folder, then
+open it. After that, type ToddTV in Spotlight (Command-Space) to open it,
+or find it in Launchpad.
+The player requires macOS 14 or later. It uses the media components built
+into macOS; there is nothing to install. With no personal configuration, it
+loads the public IPTV-org English playlist.
+
+First open
+----------
+ToddTV is not notarized by Apple, so macOS blocks it the first time you
+open it.
+On macOS 15 and later: open ToddTV.app once and choose Done. Then go to
+System Settings > Privacy & Security, scroll down to the message about
+ToddTV, click "Open Anyway", and confirm.
+On macOS 14: Control-click ToddTV.app, choose Open, and confirm.
+macOS remembers your choice, so this is needed only once.
+
+Adding your IPTV provider
+-------------------------
+Click "Add your IPTV provider..." at the bottom of the library, or choose
+ToddTV > Settings... (Command-comma) and open Sources. Click + under IPTV
+Accounts, then fill in the server address, username and password your
+provider gave you for Xtream Codes apps. The name is optional. A server
+like provider.example.com:8080 works without http://; ToddTV shows the
+address it will use. Check Sign-In tests them without loading the
+channels. Click Add, and ToddTV reloads its channel list. Use + under
+Playlists to add an M3U playlist address (http or https). Changes apply as
+soon as you make them.
+
+Coming from the Windows app? Click Import xtream.json... in the Sources tab
+and choose the xtream.json you used there, or drop that file on the
+Settings window. Accounts and playlists you already have are skipped.
+
+Advanced: the file
+------------------
+ToddTV keeps your sources in xtream.json in
+~/Library/Application Support/ToddTV, in the same format as the Windows
+app. Show in Finder in the Sources tab opens that folder. Your password is
+stored in the file; when ToddTV saves it, only your Mac user account can
+read it. The included xtream.example.json is a safe public example
+containing only the IPTV-org English playlist.
+
+To edit the file by hand, close the Settings window first and restart
+ToddTV afterwards. In Finder, use Go > Go to Folder... and enter
+~/Library/Application Support/ToddTV. An Xtream account looks like this;
+add more account objects to the same accounts array if needed.
+
+{
+  "accounts": [
+    {
+      "name": "My provider",
+      "serverUrl": "https://provider.example.com",
+      "username": "YOUR_USERNAME",
+      "password": "YOUR_PASSWORD"
+    }
+  ],
+  "playlists": [
+    "https://iptv-org.github.io/iptv/languages/eng.m3u"
+  ]
+}
+
+Select a channel to start watching. The banner shows the current and
+upcoming programs when the playlist or Xtream account provides a guide.
+Guide data loads in the background.
+
+The readout beside Volume shows the encoding information macOS reports.
+Xtream channels play through the provider's HLS stream. Raw .ts streams
+aren't supported by Apple's player, so there is no direct-stream retry.
+
+The ZIP contains no personal account file. Keep your xtream.json private.
