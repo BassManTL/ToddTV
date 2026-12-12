@@ -1,0 +1,132 @@
+<Window x:Class="ToddTV.PlaylistSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Settings — Playlists" Width="900" Height="650" MinWidth="760" MinHeight="560"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource Canvas}" Foreground="{StaticResource Text}"
+        FontSize="14" ShowInTaskbar="False">
+    <Grid Margin="22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="Playlists" FontSize="24" FontWeight="SemiBold"/>
+                <TextBlock Text="Add and manage channel catalogs. Playback continues while settings change."
+                           Foreground="{StaticResource Muted}" Margin="0,4,0,0"/>
+            </StackPanel>
+        </DockPanel>
+
+        <Border x:Name="LegacyPanel" Grid.Row="1" Background="{StaticResource Surface2}" CornerRadius="6"
+                Padding="12" Margin="0,0,0,12" Visibility="Collapsed">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Import existing setup" Margin="14,0,0,0"
+                        Click="ImportExisting_Click" AutomationProperties.Name="Import existing setup"/>
+                <StackPanel>
+                    <TextBlock x:Name="LegacyTitle" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="LegacyPreview" Foreground="{StaticResource Text}" Margin="0,3,0,0"
+                               TextWrapping="Wrap"/>
+                    <TextBlock Text="Review and import the detected setup. The original JSON file will not be changed."
+                               Foreground="{StaticResource Muted}" Margin="0,3,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="5*"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="4*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="{StaticResource Surface}" CornerRadius="8" Padding="14">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <Button Content="Add playlist" Click="Add_Click" Margin="0,0,8,8"/>
+                        <Button Content="Edit" Click="Edit_Click" Margin="0,0,8,8"/>
+                        <Button Content="Enable / disable" Click="Toggle_Click" Margin="0,0,8,8"/>
+                        <Button Content="Remove" Click="Remove_Click" Margin="0,0,8,8"/>
+                        <Button Content="Refresh selected" Click="RefreshSelected_Click" Margin="0,0,8,8"/>
+                        <Button Content="Refresh all" Click="RefreshAll_Click" Margin="0,0,8,8"/>
+                        <Button Content="Move up" Click="MoveUp_Click" Margin="0,0,8,8"/>
+                        <Button Content="Move down" Click="MoveDown_Click" Margin="0,0,8,8"/>
+                    </WrapPanel>
+                    <ListBox x:Name="SourcesList" Background="{StaticResource Canvas}" Foreground="{StaticResource Text}"
+                             BorderThickness="0" AutomationProperties.Name="Managed playlists">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="4,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding TypeAndState}" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
+                                        <TextBlock Text="{Binding Status}" Foreground="{StaticResource Muted}" Margin="0,2,0,0"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <Border x:Name="EditorPanel" Grid.Column="2" Background="{StaticResource Surface}" CornerRadius="8" Padding="16"
+                    Visibility="Collapsed">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock x:Name="EditorTitle" Text="Add playlist" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
+                        <TextBlock Text="Type" Foreground="{StaticResource Muted}" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="TypeBox" SelectionChanged="ConnectionField_Changed" Padding="8,6"
+                                  AutomationProperties.Name="Playlist type">
+                            <ComboBoxItem Content="Remote M3U URL" Tag="RemoteM3U"/>
+                            <ComboBoxItem Content="Local M3U file" Tag="LocalM3U"/>
+                            <ComboBoxItem Content="Xtream Codes" Tag="Xtream"/>
+                        </ComboBox>
+                        <TextBlock Text="Display name (optional)" Foreground="{StaticResource Muted}" Margin="0,12,0,5"/>
+                        <TextBox x:Name="NameBox" TextChanged="NameField_Changed" AutomationProperties.Name="Display name"/>
+
+                        <StackPanel x:Name="LocationPanel">
+                            <TextBlock x:Name="LocationLabel" Text="Playlist URL" Foreground="{StaticResource Muted}" Margin="0,12,0,5"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBox x:Name="LocationBox" TextChanged="ConnectionField_Changed" AutomationProperties.Name="Playlist location"/>
+                                <Button x:Name="BrowseButton" Grid.Column="1" Content="Browse…" Margin="8,0,0,0" Click="Browse_Click" Visibility="Collapsed"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <StackPanel x:Name="XtreamPanel" Visibility="Collapsed">
+                            <TextBlock Text="Server address" Foreground="{StaticResource Muted}" Margin="0,12,0,5"/>
+                            <TextBox x:Name="ServerBox" TextChanged="ConnectionField_Changed" AutomationProperties.Name="Xtream server address"/>
+                            <TextBlock Text="Username" Foreground="{StaticResource Muted}" Margin="0,12,0,5"/>
+                            <TextBox x:Name="UsernameBox" TextChanged="ConnectionField_Changed" AutomationProperties.Name="Xtream username"/>
+                            <TextBlock Text="Password" Foreground="{StaticResource Muted}" Margin="0,12,0,5"/>
+                            <PasswordBox x:Name="PasswordBox" PasswordChanged="ConnectionField_Changed" Background="#111719"
+                                         Foreground="{StaticResource Text}" BorderBrush="#344247" Padding="10,7"
+                                         AutomationProperties.Name="Xtream password"/>
+                        </StackPanel>
+
+                        <TextBlock x:Name="TestStatus" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,14,0,0"/>
+                        <ProgressBar x:Name="TestProgress" IsIndeterminate="True" Height="3" Margin="0,8,0,0" Visibility="Collapsed"/>
+                        <WrapPanel Margin="0,14,0,0">
+                            <Button x:Name="TestButton" Content="Test" Click="Test_Click" Margin="0,0,8,8"/>
+                            <Button x:Name="CancelTestButton" Content="Cancel test" Click="CancelTest_Click" Margin="0,0,8,8" IsEnabled="False"/>
+                            <Button x:Name="SaveButton" Content="Save" Click="Save_Click" Margin="0,0,8,8" IsEnabled="False"/>
+                            <Button Content="Discard" Click="Discard_Click" Margin="0,0,8,8"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <DockPanel Grid.Row="3" Margin="0,14,0,0">
+            <Button DockPanel.Dock="Right" Content="Close" IsCancel="True" MinWidth="86"/>
+            <TextBlock x:Name="PageStatus" VerticalAlignment="Center" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+        </DockPanel>
+    </Grid>
+</Window>

@@ -19,13 +19,13 @@
   </ItemGroup>
   <ItemGroup>
     <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
   </ItemGroup>
   <PropertyGroup>
     <DefaultItemExcludes>$(DefaultItemExcludes);dist\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Assets\public-starter.m3u" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="xtream.example.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Start here.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

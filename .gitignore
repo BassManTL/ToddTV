@@ -9,3 +9,9 @@ dist/
 **/xtream.private*.json
 **/xtream.local*.json
 !**/xtream.example.json
+
+# Per-user hidden channel groups.
+**/hidden-groups.json
+
+# Per-user managed playlist metadata and DPAPI-protected connections.
+**/playlists.json

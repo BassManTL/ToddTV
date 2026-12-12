@@ -5,32 +5,30 @@ The player uses the media components and .NET Framework included with
 standard 64-bit Windows 11. With no personal configuration, it loads the
 public IPTV-org English playlist.
 
-Configuration template
-----------------------
-The included xtream.example.json is a safe public example containing only
-the IPTV-org English playlist. To create a local configuration, copy it to
-xtream.json beside ToddTV.exe or to %LOCALAPPDATA%\ToddTV\xtream.json.
-The local-app-data file takes precedence when both exist. Restart ToddTV
-after editing the file.
+Playlists settings
+------------------
+1. Open Settings and click Add playlist.
+2. Choose Remote M3U URL, Local M3U file, or Xtream Codes.
+3. Paste the playlist URL, browse to the file, or enter the Xtream server
+   address, username, and password. A display name is optional.
+4. Click Test. When ToddTV finds channels, click Save.
 
-To add an Xtream account, use this structure in your local xtream.json and
-replace the example server, username, and password with your provider's
-values. Add more account objects to the same accounts array if needed.
+Use Edit to update a saved source or Refresh selected to reload it. ToddTV
+loads all enabled sources together.
 
-{
-  "accounts": [
-    {
-      "name": "My provider",
-      "serverUrl": "https://provider.example.com",
-      "username": "YOUR_USERNAME",
-      "password": "YOUR_PASSWORD"
-    }
-  ],
-  "playlists": [
-    "https://iptv-org.github.io/iptv/languages/eng.m3u"
-  ]
-}
+Import an existing setup
+------------------------
+If you have an existing xtream.json beside ToddTV.exe or in
+%LOCALAPPDATA%\ToddTV, open Settings, review the detected sources, and
+choose Import existing setup. Confirm the import and check that your
+sources appear in Settings. ToddTV keeps the original file for backup.
 
+ToddTV saves the managed list in %LOCALAPPDATA%\ToddTV\playlists.json.
+Windows protects connection details for your Windows account. Keep both
+configuration files private. Share the original ToddTV ZIP with friends.
+
+Watching channels
+-----------------
 Select a channel to start watching. The banner shows the current and
 upcoming programs when the playlist or Xtream account provides a guide.
 Guide data loads in the background.
@@ -39,5 +37,3 @@ The readout beside Volume shows the encoding information Windows reports.
 If an Xtream channel plays audio but Windows reports no video, ToddTV tries
 the provider's direct stream when offered. If that retry cannot show video,
 ToddTV restores the original audio.
-
-The ZIP contains no personal account file. Keep your xtream.json private.

@@ -24,6 +24,14 @@ public partial class MainWindow : Window
 
     private ICollectionView? _channels;
     private readonly FavoritesStore _favorites = new();
+    private readonly HiddenGroupsStore _hiddenGroups = new();
+    private readonly ManagedPlaylistStore _managedPlaylists = new();
+    private Dictionary<Guid, IReadOnlyList<Channel>> _managedCatalog = new();
+    private IReadOnlyList<string> _availableGroupNames = Array.Empty<string>();
+    private HashSet<string> _selectedGroupNames = new(StringComparer.OrdinalIgnoreCase);
+    private bool _showHiddenGroups;
+    private bool _suppressGroupRefresh;
+    private bool _suppressFilterRefresh;
     private CancellationTokenSource? _playlistLoad;
     private MediaPlayer? _player;
     private MediaSource? _mediaSource;
@@ -63,7 +71,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _guideClock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _guideClock.Tick += GuideClock_Tick;
-        Groups.ItemsSource = new[] { AllGroups };
+        Groups.ItemsSource = new[] { GroupOption.All };
         Groups.SelectedIndex = 0;
     }
 
@@ -73,7 +81,7 @@ public partial class MainWindow : Window
         ApplyDarkTitleBar(this);
     }
 
-    private static void ApplyDarkTitleBar(Window window)
+    internal static void ApplyDarkTitleBar(Window window)
     {
         var enabled = 1;
         _ = DwmSetWindowAttribute(new WindowInteropHelper(window).Handle, DwmUseImmersiveDarkMode, ref enabled, sizeof(int));
@@ -95,24 +103,58 @@ public partial class MainWindow : Window
     private async Task LoadStartupPlaylistAsync(string localAppDataDirectory, string applicationDirectory)
     {
         var accountFile = XtreamAccountProfiles.FindFirstExistingFile(localAppDataDirectory, applicationDirectory);
+        var managed = _managedPlaylists.Read();
+        if (managed.State == ManagedPlaylistReadState.Loaded && managed.Snapshot is not null)
+        {
+            if (managed.Snapshot.Sources.Any(source => source.Enabled))
+            {
+                var source = new ManagedPlaylistsSource(managed.Snapshot);
+                var result = await LoadPlaylistAsync(source, "Managed playlists");
+                if (result.Loaded)
+                    _managedCatalog = source.Catalogs.ToDictionary(item => item.Key, item => item.Value);
+                if (result.Loaded || result.Canceled || result.Generation != Interlocked.Read(ref _playlistLoadGeneration))
+                    return;
+                await LoadStartupDefaultAsync("Managed playlists could not be loaded.");
+                return;
+            }
+            await LoadStartupDefaultAsync("No managed playlists are enabled.");
+            return;
+        }
+        if (managed.State == ManagedPlaylistReadState.Unreadable)
+        {
+            await LoadLegacyOrDefaultAsync(accountFile, "Managed playlist settings could not be read; the file was kept unchanged. ");
+            return;
+        }
+
+        await LoadLegacyOrDefaultAsync(accountFile, string.Empty);
+    }
+
+    private async Task LoadLegacyOrDefaultAsync(string? accountFile, string notice)
+    {
         if (accountFile is not null)
         {
             if (!XtreamAccountProfiles.TryReadConfigurationFile(accountFile, out var configuration))
             {
-                await LoadStartupDefaultAsync("Xtream account file could not be used.");
+                await LoadStartupDefaultAsync(notice + "Xtream account file could not be used.");
                 return;
             }
 
             var source = CreateConfiguredSource(configuration);
             var result = await LoadPlaylistAsync(source, ConfiguredLabel(source));
             if (result.Loaded || result.Canceled || result.Generation != Interlocked.Read(ref _playlistLoadGeneration))
+            {
+                if (result.Loaded && notice.Length > 0)
+                    SourceStatus.Text = notice + "Legacy sources loaded.";
                 return;
+            }
 
-            await LoadStartupDefaultAsync("Xtream account file could not be loaded.");
+            await LoadStartupDefaultAsync(notice + "Xtream account file could not be loaded.");
             return;
         }
 
-        await LoadPlaylistAsync(new HttpPlaylistSource(new Uri(HttpPlaylistSource.IptvOrgEnglishUrl)), "IPTV-org English", fallbackToDemo: true);
+        var fallback = await LoadPlaylistAsync(new HttpPlaylistSource(new Uri(HttpPlaylistSource.IptvOrgEnglishUrl)), "IPTV-org English", fallbackToDemo: true);
+        if (fallback.Loaded && notice.Length > 0)
+            SourceStatus.Text = notice + SourceStatus.Text;
     }
 
     private async Task LoadStartupDefaultAsync(string reason)
@@ -143,6 +185,7 @@ public partial class MainWindow : Window
                 throw new InvalidDataException();
 
             _favorites.Reload();
+            _hiddenGroups.Reload();
             _suppressChannelAutoplay = true;
             try
             {
@@ -150,13 +193,20 @@ public partial class MainWindow : Window
                 _channels.Filter = MatchesFilters;
                 ChannelList.ItemsSource = _channels;
 
-                Groups.ItemsSource = entries.SelectMany(channel => ChannelGroups(channel.Group))
+                _availableGroupNames = entries.SelectMany(channel => ChannelGroups(channel.Group))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .OrderBy(group => group, StringComparer.CurrentCultureIgnoreCase)
-                    .Prepend(AllGroups)
                     .ToArray();
-                Groups.SelectedIndex = 0;
-                SearchBox.Clear();
+                _suppressFilterRefresh = true;
+                try
+                {
+                    RefreshGroupList(Array.Empty<string>());
+                    SearchBox.Clear();
+                }
+                finally
+                {
+                    _suppressFilterRefresh = false;
+                }
                 RefreshChannels();
                 ChannelList.SelectedIndex = -1;
                 UpdateFavoriteButton();
@@ -169,6 +219,7 @@ public partial class MainWindow : Window
             SourceStatus.Text = source switch
             {
                 ConfiguredPlaylistsSource configured => ConfiguredCompletionLabel(configured),
+                ManagedPlaylistsSource managed => $"Managed playlists — {managed.SuccessfulSourceCount} of {managed.SourceCount} sources available",
                 XtreamAccountsSource accounts => XtreamCompletionLabel(accounts),
                 _ => label
             };
@@ -195,6 +246,15 @@ public partial class MainWindow : Window
             SourceStatus.Text = _channels is null
                 ? "No configured sources could be loaded."
                 : "No configured sources could be loaded. Previous playlist kept.";
+            return PlaylistLoadResult.FailedAt(generation);
+        }
+        catch (ManagedPlaylistsLoadException)
+        {
+            if (request.IsCancellationRequested)
+                return PlaylistLoadResult.CanceledBy(generation);
+            SourceStatus.Text = _channels is null
+                ? "No managed sources could be loaded."
+                : "No managed sources could be loaded. Previous playlist kept.";
             return PlaylistLoadResult.FailedAt(generation);
         }
         catch (XtreamLoadException ex)
@@ -255,6 +315,39 @@ public partial class MainWindow : Window
     private static string ConfiguredCompletionLabel(ConfiguredPlaylistsSource configured) =>
         $"Configured playlists — {configured.SuccessfulSourceCount} of {configured.SourceCount} sources loaded";
 
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        var localDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ToddTV");
+        var legacy = XtreamAccountProfiles.FindFirstExistingFile(localDirectory, AppContext.BaseDirectory);
+        var dialog = new PlaylistSettingsWindow(_managedPlaylists, legacy, ApplyManagedSnapshotAsync) { Owner = this };
+        dialog.ShowDialog();
+    }
+
+    private async Task ApplyManagedSnapshotAsync(
+        ManagedPlaylistSnapshot snapshot,
+        IReadOnlyDictionary<Guid, IReadOnlyList<Channel>> preloaded)
+    {
+        if (!snapshot.Sources.Any(source => source.Enabled))
+        {
+            await LoadStartupDefaultAsync("No managed playlists are enabled.");
+            return;
+        }
+        IReadOnlyDictionary<Guid, IReadOnlyList<Channel>> preferred = preloaded;
+        if (preloaded.Count > 0 && _managedCatalog.Count > 0)
+        {
+            var merged = new Dictionary<Guid, IReadOnlyList<Channel>>(_managedCatalog);
+            foreach (var item in preloaded)
+                merged[item.Key] = item.Value;
+            preferred = merged;
+        }
+        var source = new ManagedPlaylistsSource(snapshot, preferred, _managedCatalog);
+        var result = await LoadPlaylistAsync(source, "Managed playlists");
+        if (result.Loaded)
+            _managedCatalog = source.Catalogs.ToDictionary(item => item.Key, item => item.Value);
+        else if (!result.Canceled)
+            SourceStatus.Text = "Playlist update failed. Previous channels and playback kept.";
+    }
+
     private readonly record struct PlaylistLoadResult(bool Loaded, bool Canceled, long Generation)
     {
         public static PlaylistLoadResult LoadedAt(long generation) => new(true, false, generation);
@@ -270,15 +363,25 @@ public partial class MainWindow : Window
         if (item is not Channel channel)
             return false;
 
-        var group = Groups.SelectedItem as string ?? AllGroups;
         var search = SearchBox.Text.Trim();
-        return (group == AllGroups || ChannelGroups(channel.Group).Contains(group, StringComparer.OrdinalIgnoreCase))
+        return (_selectedGroupNames.Count == 0 || ChannelGroups(channel.Group).Any(_selectedGroupNames.Contains))
             && (!FavoritesOnly.IsChecked.GetValueOrDefault() || _favorites.IsFavorite(channel))
             && (Compatibility.Contains(channel.Name, search, StringComparison.OrdinalIgnoreCase) ||
                 Compatibility.Contains(channel.Group, search, StringComparison.OrdinalIgnoreCase));
     }
 
-    private void Filters_Changed(object sender, RoutedEventArgs e) => RefreshChannels();
+    private void Filters_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_suppressFilterRefresh)
+            RefreshChannels();
+    }
+
+    private void Groups_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        SnapshotSelectedGroupNames();
+        if (!_suppressGroupRefresh)
+            RefreshChannels();
+    }
 
     private void RefreshChannels()
     {
@@ -299,6 +402,104 @@ public partial class MainWindow : Window
         {
             _suppressChannelAutoplay = wasSuppressed;
         }
+    }
+
+    private IReadOnlyList<GroupOption> SelectedNamedGroups() => Groups.SelectedItems
+        .OfType<GroupOption>()
+        .Where(group => !group.IsAll)
+        .ToArray();
+
+    private void SnapshotSelectedGroupNames() => _selectedGroupNames = Groups.SelectedItems
+        .OfType<GroupOption>()
+        .Where(group => !group.IsAll)
+        .Select(group => group.Name)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private void RefreshGroupList(IEnumerable<string>? preferredSelection = null)
+    {
+        var preferred = (preferredSelection ?? SelectedNamedGroups().Select(group => group.Name))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var groups = new List<GroupOption> { GroupOption.All };
+        groups.AddRange(_availableGroupNames
+            .Select(name => new GroupOption(name, _hiddenGroups.IsHidden(name)))
+            .Where(group => _showHiddenGroups || !group.IsHidden));
+
+        var wasSuppressed = _suppressGroupRefresh;
+        _suppressGroupRefresh = true;
+        try
+        {
+            Groups.ItemsSource = groups;
+            Groups.SelectedItems.Clear();
+            foreach (var group in groups.Where(group => !group.IsAll && preferred.Contains(group.Name)))
+                Groups.SelectedItems.Add(group);
+            if (Groups.SelectedItems.Count == 0)
+                Groups.SelectedItem = GroupOption.All;
+            SnapshotSelectedGroupNames();
+        }
+        finally
+        {
+            _suppressGroupRefresh = wasSuppressed;
+        }
+    }
+
+    private void Groups_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is not DependencyObject element ||
+            ItemsControl.ContainerFromElement(Groups, element) is not ListBoxItem { Content: GroupOption group })
+            return;
+
+        if (!Groups.SelectedItems.Contains(group))
+        {
+            Groups.SelectedItems.Clear();
+            Groups.SelectedItem = group;
+        }
+    }
+
+    private void GroupsContextMenu_Opened(object? sender, RoutedEventArgs e) => UpdateHiddenGroupMenuState();
+
+    private void UpdateHiddenGroupMenuState()
+    {
+        var selected = SelectedNamedGroups();
+        HideSelectedGroupsMenuItem.IsEnabled = selected.Any(group => !group.IsHidden);
+        UnhideSelectedGroupsMenuItem.IsEnabled = selected.Any(group => group.IsHidden);
+        ShowHiddenGroupsMenuItem.IsChecked = _showHiddenGroups;
+    }
+
+    private void HideSelectedGroups_Click(object sender, RoutedEventArgs e) => SetSelectedGroupsHidden(hidden: true);
+
+    private void UnhideSelectedGroups_Click(object sender, RoutedEventArgs e) => SetSelectedGroupsHidden(hidden: false);
+
+    private void SetSelectedGroupsHidden(bool hidden)
+    {
+        var requested = SelectedNamedGroups()
+            .Where(group => group.IsHidden != hidden)
+            .Select(group => group.Name)
+            .ToArray();
+        if (requested.Length == 0)
+            return;
+
+        if (!_hiddenGroups.TrySetHidden(requested, hidden))
+        {
+            SourceStatus.Text = "Hidden groups could not be saved locally.";
+            return;
+        }
+
+        var retainedSelection = SelectedNamedGroups()
+            .Select(group => group.Name)
+            .Where(name => _showHiddenGroups || !requested.Contains(name, StringComparer.OrdinalIgnoreCase))
+            .ToArray();
+        RefreshGroupList(retainedSelection);
+        RefreshChannels();
+        SourceStatus.Text = hidden
+            ? $"Hidden {requested.Length} group{(requested.Length == 1 ? string.Empty : "s")}."
+            : $"Restored {requested.Length} group{(requested.Length == 1 ? string.Empty : "s")}.";
+    }
+
+    private void ShowHiddenGroups_Click(object sender, RoutedEventArgs e)
+    {
+        _showHiddenGroups = ShowHiddenGroupsMenuItem.IsChecked;
+        RefreshGroupList();
+        RefreshChannels();
     }
 
     private void ChannelList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1431,6 +1632,25 @@ public partial class MainWindow : Window
         Primary,
         DirectFallback,
         RestoredPrimary
+    }
+
+    private sealed class GroupOption
+    {
+        public static GroupOption All { get; } = new(AllGroups, isHidden: false, isAll: true);
+
+        public GroupOption(string name, bool isHidden = false, bool isAll = false)
+        {
+            Name = name;
+            IsHidden = isHidden;
+            IsAll = isAll;
+        }
+
+        public string Name { get; }
+        public bool IsHidden { get; }
+        public bool IsAll { get; }
+        public string DisplayName => IsHidden ? $"{Name} (hidden)" : Name;
+
+        public override string ToString() => DisplayName;
     }
 
     private sealed class MediaSourceAttempt(

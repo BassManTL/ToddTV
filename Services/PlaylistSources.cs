@@ -85,22 +85,36 @@ public sealed class FilePlaylistSource(string path) : IPlaylistSource
     }
 }
 
-public sealed class HttpPlaylistSource(Uri uri) : IPlaylistSource
+public sealed class HttpPlaylistSource : IPlaylistSource
 {
     internal const string IptvOrgEnglishUrl = "https://iptv-org.github.io/iptv/languages/eng.m3u";
+    private readonly Uri _uri;
+    private readonly string? _groupPrefix;
+    private readonly bool _rejectHlsManifest;
+
+    public HttpPlaylistSource(Uri uri, string? groupPrefix = null, bool rejectHlsManifest = false)
+    {
+        _uri = uri;
+        _groupPrefix = groupPrefix;
+        _rejectHlsManifest = rejectHlsManifest;
+    }
 
     public async Task<IReadOnlyList<Channel>> LoadAsync(CancellationToken cancellationToken = default)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
-        using var response = await http.GetAsync(uri, cancellationToken);
+        using var response = await http.GetAsync(_uri, cancellationToken);
         response.EnsureSuccessStatusCode();
         var content = await Compatibility.ReadHttpContentAsStringAsync(response.Content, cancellationToken);
-        var effectiveUri = response.RequestMessage?.RequestUri ?? uri;
+        var effectiveUri = response.RequestMessage?.RequestUri ?? _uri;
         if (PlaylistParser.IsHlsManifest(content))
+        {
+            if (_rejectHlsManifest)
+                throw new InvalidDataException("This address is one HLS stream, not a channel playlist.");
             return new[] { new Channel(effectiveUri.Host, "Direct stream", effectiveUri) };
+        }
 
         var channels = PlaylistParser.Parse(content, effectiveUri);
-        var groupPrefix = GetPlaylistName(uri) ?? GetPlaylistName(effectiveUri);
+        var groupPrefix = _groupPrefix ?? GetPlaylistName(_uri) ?? GetPlaylistName(effectiveUri);
         if (groupPrefix is null)
             return channels;
 
