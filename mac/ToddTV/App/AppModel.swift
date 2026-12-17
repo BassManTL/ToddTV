@@ -181,7 +181,8 @@ final class AppModel {
     /// The window entered or left full screen.
     func fullscreenChanged(_ isFullscreen: Bool) {
         guard isFullscreen != self.isFullscreen else { return }
-        withAnimation(Theme.Layout.panelAnimation) { self.isFullscreen = isFullscreen }
+        // AppKit already animates this transition. Avoid animating the window layout twice.
+        self.isFullscreen = isFullscreen
         chromeTimer?.cancel()
         if isFullscreen {
             isChromeVisible = true

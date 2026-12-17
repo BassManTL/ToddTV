@@ -271,7 +271,9 @@ import Testing
         let descriptor = open(folder.file("favorites.lock").path, O_RDWR)
         try #require(descriptor >= 0)
         try #require(flock(descriptor, LOCK_EX | LOCK_NB) == 0)
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) {
+        // The caller blocks in flock polling. Release independently of the shared test executor.
+        Thread.detachNewThread {
+            Thread.sleep(forTimeInterval: 0.2)
             flock(descriptor, LOCK_UN)
             close(descriptor)
         }

@@ -9,7 +9,6 @@ struct ToddTVApp: App {
     var body: some Scene {
         Window("ToddTV", id: "main") {
             ContentView(model: model)
-                .frame(minWidth: 960, minHeight: 600)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
                 .task { await model.start() }
@@ -17,7 +16,6 @@ struct ToddTVApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 800)
-        .windowResizability(.contentMinSize)
         .commands {
             // Replaces the standard Show Sidebar item, which only fits windows built on a navigation split view.
             CommandGroup(replacing: .sidebar) {

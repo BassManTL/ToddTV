@@ -31,12 +31,12 @@ extension GuideScheduleText {
     /// The start time under a show's title in its block: "9:30" in a clock with AM and PM (the header says
     /// which half of the day), "21:30" in one without.
     public func blockTime(of listing: ProgramListing) -> String {
-        listing.start.formatted(compactTime)
+        compactTime(listing.start)
     }
 
     /// The text of the now line's pill, in the same style as the block times: "9:47".
     public func nowPillText(at now: Date) -> String {
-        now.formatted(compactTime)
+        compactTime(now)
     }
 
     /// The date control's text: "Today · Sat, Dec 12", "Tomorrow · Sun, Dec 13", "Yesterday · Fri, Dec 11", or
@@ -66,6 +66,5 @@ extension GuideScheduleText {
         Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone)
     }
 
-    private var compactTime: Date.FormatStyle { style.hour(.defaultDigits(amPM: .omitted)).minute() }
     private var dateStyle: Date.FormatStyle { style.weekday(.abbreviated).month(.abbreviated).day() }
 }

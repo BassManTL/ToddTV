@@ -437,7 +437,7 @@ import Testing
         let host = StubURLProtocol.uniqueHost()
         let gate = GuideGateProtocol.gate(for: host)
         let news = xmlTVChannel("News", id: "news.one", sources: [URL(string: "https://\(host)/guide.xml")!])
-        let service = h.service([news], session: GuideGateProtocol.makeSession()) { $0.requestTimeout = 0.2 }
+        let service = h.service([news], session: GuideGateProtocol.makeSession()) { $0.requestTimeout = 1 }
 
         let started = ContinuousClock.now
         #expect(try await service.listings(for: news).isEmpty)

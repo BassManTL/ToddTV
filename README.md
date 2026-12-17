@@ -59,13 +59,12 @@ ToddTV keeps your sources in `xtream.json` in `~/Library/Application Support/Tod
 
 ### Build the Mac app from source
 
-Use a Mac with Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Install Apple’s Command Line Tools with `xcode-select --install`. The build uses Swift 6, Swift Package Manager, and the macOS SDK.
 
 ```sh
-brew install xcodegen
-mac/scripts/build.sh      # builds mac/.build/DerivedData/Build/Products/Debug/ToddTV.app
+mac/scripts/build.sh      # builds mac/.build/products/Debug/ToddTV.app
 mac/scripts/test.sh       # runs the ToddTVCore unit tests
 mac/scripts/package.sh    # builds the universal ZIP at mac/dist/ToddTV-mac.zip
 ```
 
-[`mac/scripts/README.md`](mac/scripts/README.md) lists every script and its options. The Xcode project is generated from `mac/project.yml`; it is not committed.
+[`mac/scripts/README.md`](mac/scripts/README.md) lists every script and its options.

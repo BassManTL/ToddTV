@@ -12,10 +12,7 @@ mac_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repo_dir="$(dirname "$mac_dir")"
 cd "$mac_dir"
 
-command -v xcodegen >/dev/null || { echo "xcodegen is required: brew install xcodegen" >&2; exit 1; }
-
-derived="$mac_dir/.build/package"
-built_app="$derived/Build/Products/Release/ToddTV.app"
+built_app="$mac_dir/.build/products/Release/ToddTV.app"
 dist="$mac_dir/dist"
 stage="$dist/ToddTV"
 zip="$dist/ToddTV-mac.zip"
@@ -24,17 +21,7 @@ for source_file in "$mac_dir/Start here.txt" "$repo_dir/xtream.example.json"; do
   [ -f "$source_file" ] || { echo "Missing $source_file" >&2; exit 1; }
 done
 
-echo "Generating the Xcode project..."
-xcodegen --quiet
-
-echo "Building the universal Release app (arm64 + x86_64)..."
-rm -rf "$built_app"
-xcodebuild build \
-  -project ToddTV.xcodeproj -scheme ToddTV -configuration Release \
-  -destination "generic/platform=macOS" -derivedDataPath "$derived" \
-  ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
-  -quiet
-[ -d "$built_app" ] || { echo "Build finished but $built_app is missing" >&2; exit 1; }
+"$mac_dir/scripts/build.sh" Release universal
 
 # Checks one ToddTV.app: both architectures present, and the ad-hoc signature intact.
 check_app() {
@@ -47,8 +34,6 @@ check_app() {
   codesign --verify --deep --strict --verbose=2 "$app"
 }
 
-echo "Signing (ad hoc)..."
-codesign --force --deep --sign - "$built_app"
 echo "Verifying the built app..."
 check_app "$built_app"
 

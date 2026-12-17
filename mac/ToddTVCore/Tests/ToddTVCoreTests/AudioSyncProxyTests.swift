@@ -876,8 +876,8 @@ final class StubSite: @unchecked Sendable {
         for _ in 0..<10 {
             try await withProxy { proxy, _ in
                 let upstream = site.url("/live/index.m3u8")
-                async let first = Result { try await proxy.playbackURL(for: upstream, offsetMilliseconds: 100, headers: [:]) }
-                async let second = Result { try await proxy.playbackURL(for: upstream, offsetMilliseconds: 150, headers: [:]) }
+                async let first = capturePlayback { try await proxy.playbackURL(for: upstream, offsetMilliseconds: 100, headers: [:]) }
+                async let second = capturePlayback { try await proxy.playbackURL(for: upstream, offsetMilliseconds: 150, headers: [:]) }
                 let results = await [first, second]
                 let live = try await withThrowingTaskGroup(of: Bool.self) { group in
                     for case .success(let playback) in results {
@@ -1203,4 +1203,8 @@ private actor ResumeGates {
         opened.insert(index)
         held.removeValue(forKey: index)?.resume()
     }
+}
+
+private func capturePlayback(_ operation: () async throws -> AudioSyncPlayback) async -> Result<AudioSyncPlayback, Error> {
+    do { return .success(try await operation()) } catch { return .failure(error) }
 }

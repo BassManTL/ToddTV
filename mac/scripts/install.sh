@@ -11,12 +11,9 @@ set -euo pipefail
 mac_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$mac_dir"
 
-command -v xcodegen >/dev/null || { echo "xcodegen is required: brew install xcodegen" >&2; exit 1; }
-
 target_dir="$HOME/Applications"
 target="$target_dir/ToddTV.app"
-derived="$mac_dir/.build/install"
-built_app="$derived/Build/Products/Release/ToddTV.app"
+built_app="$mac_dir/.build/products/Release/ToddTV.app"
 lsregister="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
 if pgrep -f "$target/Contents/MacOS/ToddTV" >/dev/null; then
@@ -24,19 +21,7 @@ if pgrep -f "$target/Contents/MacOS/ToddTV" >/dev/null; then
   exit 1
 fi
 
-echo "Generating the Xcode project..."
-xcodegen --quiet
-
-echo "Building the Release app..."
-rm -rf "$built_app"
-xcodebuild build \
-  -project ToddTV.xcodeproj -scheme ToddTV -configuration Release \
-  -derivedDataPath "$derived" -quiet
-[ -d "$built_app" ] || { echo "Build finished but $built_app is missing" >&2; exit 1; }
-
-echo "Signing (ad hoc)..."
-codesign --force --deep --sign - "$built_app"
-codesign --verify --deep --strict "$built_app"
+"$mac_dir/scripts/build.sh" Release
 
 echo "Installing to $target..."
 mkdir -p "$target_dir"

@@ -29,7 +29,7 @@ if [ -n "${TODDTV_APP:-}" ]; then
   app="$TODDTV_APP"
   [ -d "$app" ] || { echo "TODDTV_APP is not a folder: $app" >&2; exit 1; }
 else
-  app="$mac_dir/.build/DerivedData/Build/Products/Debug/ToddTV.app"
+  app="$mac_dir/.build/products/Debug/ToddTV.app"
   if [ ! -d "$app" ]; then
     echo "No Debug build yet; building it first..."
     "$mac_dir/scripts/build.sh" Debug

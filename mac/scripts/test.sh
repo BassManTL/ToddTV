@@ -1,6 +1,12 @@
 #!/bin/bash
-# Run the ToddTVCore unit tests (no app launch, no network).
-# Extra arguments go to `swift test`, e.g. scripts/test.sh --filter PlaylistParser
 set -euo pipefail
 cd "$(dirname "$0")/../ToddTVCore"
-swift test "$@"
+developer="$(xcode-select -p)"
+frameworks="$developer/Library/Developer/Frameworks"
+# Command Line Tools keeps Swift Testing outside the SDK's default search paths.
+if [[ -d "$frameworks/Testing.framework" ]]; then
+    set -- -Xswiftc "-F$frameworks" -Xlinker "-F$frameworks" \
+        -Xlinker -rpath -Xlinker "$frameworks" \
+        -Xlinker -rpath -Xlinker "$developer/Library/Developer/usr/lib" "$@"
+fi
+swift test --disable-xctest --enable-swift-testing "$@"

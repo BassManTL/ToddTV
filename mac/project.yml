@@ -1,5 +1,5 @@
 # XcodeGen spec. Generate the Xcode project with `xcodegen` in this folder
-# (or run scripts/build.sh). ToddTV.xcodeproj is generated, not committed.
+# Optional IDE project. The command-line scripts use Package.swift directly.
 name: ToddTV
 options:
   bundleIdPrefix: io.github.bassmantl

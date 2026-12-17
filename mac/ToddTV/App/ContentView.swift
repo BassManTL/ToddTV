@@ -62,8 +62,6 @@ struct ContentView: View {
         .foregroundStyle(Theme.text)
         .font(.system(size: 13))
         .background(WindowHost(model: model))
-        .animation(.easeInOut(duration: 0.2), value: model.toast)
-        .animation(.easeInOut(duration: 0.2), value: model.player.activeChannel?.id)
     }
 }
 

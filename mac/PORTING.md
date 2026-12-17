@@ -10,7 +10,7 @@ Swift.
 
 - `mac/ToddTVCore/`: a Swift package holding everything that isn't UI, with a `public` API. Test it with
   `scripts/test.sh` (no app launch, no network).
-- `mac/ToddTV/`: the SwiftUI app. `project.yml` is the XcodeGen spec. Build it with `scripts/build.sh`.
+- `mac/ToddTV/`: the SwiftUI app. `Package.swift` defines the executable. Build it with `scripts/build.sh`.
 - The app bundles `../Assets/public-starter.m3u` and `../xtream.example.json` from the Windows tree (shared, not
   copied).
 

@@ -41,7 +41,7 @@ public struct GuideScheduleText: Sendable {
             previousStart = start
             return GuideSlotLabel(
                 start: start,
-                text: startsDay ? start.formatted(fullTime) : start.formatted(compactTime),
+                text: startsDay ? start.formatted(fullTime) : compactTime(start),
                 dateText: startsDay ? start.formatted(date) : nil)
         }
     }
@@ -51,8 +51,8 @@ public struct GuideScheduleText: Sendable {
     /// The show's time span: "10:00–11:00 PM". The AM or PM is written once when both ends share it, and
     /// twice when they don't ("11:00 PM–1:00 AM"); a 24 hour clock has none ("22:00–23:00").
     public func timeSpan(of listing: ProgramListing) -> String {
-        let start = (full: listing.start.formatted(fullTime), compact: listing.start.formatted(compactTime))
-        let end = (full: listing.stop.formatted(fullTime), compact: listing.stop.formatted(compactTime))
+        let start = (full: listing.start.formatted(fullTime), compact: compactTime(listing.start))
+        let end = (full: listing.stop.formatted(fullTime), compact: compactTime(listing.stop))
         let separator = "\u{2013}"
 
         // Under 12 hours, the same AM or PM at both ends means the same half of the day.
@@ -110,7 +110,14 @@ public struct GuideScheduleText: Sendable {
     /// The locale's own time: "9:30 PM" or "21:30".
     private var fullTime: Date.FormatStyle { style.hour().minute() }
     /// The same without the AM or PM.
-    private var compactTime: Date.FormatStyle { style.hour(.defaultDigits(amPM: .omitted)).minute() }
+    // Removing the period through .hour(amPM: .omitted) can change the hour cycle.
+    // Keep the localized digits and punctuation from the full clock instead.
+    func compactTime(_ date: Date) -> String {
+        let clock = date.formatted(fullTime.attributed)
+        return clock.runs.filter { $0.dateField != .amPM }
+            .map { String(clock[$0.range].characters) }
+            .joined().trimmingCharacters(in: .whitespaces)
+    }
     private var date: Date.FormatStyle { style.weekday(.abbreviated).month(.abbreviated).day() }
 
     /// The AM or PM in `full` (what `compact` doesn't have), or `nil` for a clock without one.

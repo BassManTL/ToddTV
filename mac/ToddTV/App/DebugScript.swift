@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import AVFoundation
 import ToddTVCore
 
 /// `ToddTVDebugScript=<file>` (Debug builds only): runs a script of clicks, typing and checks against the running
@@ -11,6 +12,8 @@ import ToddTVCore
 /// a screenshot taken at 1x.
 ///
 ///     wait <seconds>
+///     toggle-fullscreen   switch modes and check the resulting window size
+///     verify-video   wait for a visible video frame and advancing playback
 ///     click <main|settings|sheet> <x> <y>      a click, as the mouse makes it
 ///     hover <main|settings|sheet> <x> <y>      the pointer moves there: the AppKit view under it (a guide
 ///                                              row's shows) is told, without moving the real pointer
@@ -62,11 +65,51 @@ enum DebugScript {
 
     // MARK: - Commands
 
+    private static func verifyVideo(in window: NSWindow?) async {
+        func surface(in view: NSView) -> PlayerLayerView? {
+            if let video = view as? PlayerLayerView { return video }
+            for child in view.subviews {
+                if let video = surface(in: child) { return video }
+            }
+            return nil
+        }
+
+        for _ in 0..<80 {
+            await pause(0.25)
+            guard let root = window?.contentView, let view = surface(in: root),
+                  !view.isHiddenOrHasHiddenAncestor, view.playerLayer.isReadyForDisplay,
+                  let player = view.playerLayer.player, player.timeControlStatus == .playing,
+                  let size = player.currentItem?.presentationSize, size.width > 0, size.height > 0
+            else { continue }
+            let start = player.currentTime().seconds
+            await pause(1)
+            let elapsed = player.currentTime().seconds - start
+            if elapsed > 0.5, view.playerLayer.isReadyForDisplay, player.timeControlStatus == .playing {
+                report.append("PASS  video \(size), advanced \(elapsed) seconds")
+                return
+            }
+        }
+        fail("No visible video with advancing playback")
+    }
+
     private static func command(_ line: String, number: Int, model: AppModel, main: NSWindow?) async {
         let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
         let name = parts[0]
         let rest = parts.count > 1 ? parts[1] : ""
         switch name {
+        case "toggle-fullscreen":
+            report.append("NOTE  toggling \(String(describing: main?.frame))"); write()
+            guard let main else { return fail("No player window") }
+            let wasFull = main.styleMask.contains(.fullScreen)
+            main.toggleFullScreen(nil)
+            await pause(2)
+            guard main.styleMask.contains(.fullScreen) != wasFull,
+                  let screen = main.screen, main.frame.width <= screen.frame.width * 2 else {
+                return fail("Unexpected full-screen transition: \(main.frame)")
+            }
+            report.append("PASS  window \(main.frame)")
+        case "verify-video":
+            await verifyVideo(in: main)
         case "wait":
             await pause(Double(rest) ?? 1)
         case "click":

@@ -40,6 +40,11 @@ struct WindowHost: NSViewRepresentable {
             guard attachedWindow !== window else { return }
             detach()
             attachedWindow = window
+            window.contentMinSize = NSSize(width: 960, height: 600)
+            // Recover an oversized frame restored after a previous layout failure.
+            if let screen = window.screen, window.frame.width > screen.frame.width * 2 {
+                window.setFrame(screen.visibleFrame, display: false)
+            }
 
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
@@ -54,8 +59,6 @@ struct WindowHost: NSViewRepresentable {
                 self, selector: #selector(fullscreenChanged), name: NSWindow.willEnterFullScreenNotification, object: window)
             center.addObserver(
                 self, selector: #selector(fullscreenChanged), name: NSWindow.didEnterFullScreenNotification, object: window)
-            center.addObserver(
-                self, selector: #selector(fullscreenChanged), name: NSWindow.willExitFullScreenNotification, object: window)
             center.addObserver(
                 self, selector: #selector(fullscreenChanged), name: NSWindow.didExitFullScreenNotification, object: window)
             center.addObserver(self, selector: #selector(windowWillClose), name: NSWindow.willCloseNotification, object: window)
@@ -90,15 +93,15 @@ struct WindowHost: NSViewRepresentable {
 
         @objc private func fullscreenChanged(_ notification: Notification) {
             guard let window = notification.object as? NSWindow else { return }
-            let isFullscreen: Bool
-            switch notification.name {
-            case NSWindow.willEnterFullScreenNotification, NSWindow.didEnterFullScreenNotification:
-                isFullscreen = true
-            default:
-                isFullscreen = false
+            if notification.name == NSWindow.didExitFullScreenNotification {
+                // Restore the panel after AppKit finishes restoring the window frame.
+                DispatchQueue.main.async { [weak self, weak window] in
+                    guard let window, !window.styleMask.contains(.fullScreen) else { return }
+                    self?.model?.fullscreenChanged(false)
+                }
+            } else {
+                model?.fullscreenChanged(true)
             }
-            _ = window
-            model?.fullscreenChanged(isFullscreen)
         }
 
         /// The main window is closing: ToddTV quits, as the Windows app does when its window closes

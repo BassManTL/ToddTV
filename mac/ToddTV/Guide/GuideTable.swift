@@ -313,9 +313,9 @@ struct GuideTable: NSViewRepresentable {
             let first = max(range.location, 0)
             guard let row = GuideNavigation.row(
                 from: first - 1, step: 1, count: min(range.location + range.length, parent.rows.count),
-                hasBlocks: { !blocks(ofRow: $0).isEmpty })
+                hasBlocks: { !self.blocks(ofRow: $0).isEmpty })
             else { return }
-            let blocks = blocks(ofRow: row)
+            let blocks = self.blocks(ofRow: row)
             let holdsNow = parent.window.contains(parent.now)
             guard let block = blocks.first(where: { $0.displayState(now: parent.now, windowHoldsNow: holdsNow) == .onNow })
                 ?? blocks.first
