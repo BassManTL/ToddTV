@@ -38,3 +38,34 @@ dotnet publish .\ToddTV.csproj -c Release -r win-x64
 ```
 
 The publish command places the portable app in the `bin\Release\net48\win-x64\publish\` folder. Windows .NET Framework 4.8 is required; no VLC runtime or bundled .NET framework is included.
+
+## Mac version
+
+The `mac` folder holds a native Mac port of ToddTV, written in Swift with SwiftUI. It has the same features as the Windows app (groups and channels, search, favorites, the program guide, audio sync, and the encoding readout) in a layout made for the Mac: a black window with the picture beside a floating glass panel that holds the library (All Channels, Favorites and the groups) and the channel list, a control pill at the top right, and a now-playing card at the bottom. The Guide tab shows a TV Guide grid of the next three hours (Earlier, Later and Now move the window), with a detail strip and a Watch button for the selected show, and the channel list shows what is on now under each channel's name. The sidebar button next to the window buttons (or View, Hide Sidebar) hides the library column. It plays through Apple's AVPlayer and requires macOS 14 or later; macOS 26 and later get Liquid Glass. The porting notes are in [`mac/PORTING.md`](mac/PORTING.md).
+
+### Run the Mac build
+
+Extract `ToddTV-mac.zip`, move the `ToddTV` folder (or just `ToddTV.app`) where you like, and open `ToddTV.app`. The app is ad-hoc signed but not notarized, so macOS blocks it the first time. [`mac/Start here.txt`](mac/Start%20here.txt) has the first-open steps for macOS 14 and for macOS 15 and later. The ZIP also includes `xtream.example.json` and the same setup instructions as the Windows build.
+
+Until you add your own sources, ToddTV shows the free IPTV-org English list. To add your IPTV provider, click "Add your IPTV provider…" at the bottom of the library (or choose ToddTV, Settings…, then Sources) and add your Xtream account or an M3U playlist address, or use Import xtream.json… to bring in the file from the Windows app. The channels reload as soon as you add or remove a source.
+
+ToddTV keeps your sources in `xtream.json` in `~/Library/Application Support/ToddTV/`, in the same format as the Windows file (see [Configure channel sources](#configure-channel-sources)), so a file works on both. The Mac app does not read an `xtream.json` beside `ToddTV.app`. If you edit the file by hand, close the Settings window first and restart ToddTV afterwards. Favorites are saved to `~/Library/Application Support/ToddTV/favorites.json`, in the same format as the Windows file.
+
+### Differences from Windows
+
+- Xtream channels always play through the provider's HLS stream (`.m3u8`). Apple's player cannot play raw `.ts` streams, so the Mac app has no direct-stream retry. When a stream has audio and no video, the readout beside Volume says so.
+- The Mac app has a Settings window (ToddTV, Settings…, or ⌘,) where you add and remove accounts and playlists instead of editing `xtream.json` by hand. Your password is stored in that file, as in the Windows app, and it is readable only by your Mac user account. The Keychain would ask for its password again after every update, because the app is not signed with a developer certificate. In the account form you can type a server such as `provider.example.com:8080`; the Mac app saves it as `http://provider.example.com:8080`.
+- Audio sync works through a small local proxy on `127.0.0.1`. When an offset is set, the channel plays through the proxy, which shifts the audio timing in the stream. At 0 ms the player connects to the stream directly. Only this app uses the proxy, and it does not accept connections from other computers.
+
+### Build the Mac app from source
+
+Use a Mac with Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```sh
+brew install xcodegen
+mac/scripts/build.sh      # builds mac/.build/DerivedData/Build/Products/Debug/ToddTV.app
+mac/scripts/test.sh       # runs the ToddTVCore unit tests
+mac/scripts/package.sh    # builds the universal ZIP at mac/dist/ToddTV-mac.zip
+```
+
+[`mac/scripts/README.md`](mac/scripts/README.md) lists every script and its options. The Xcode project is generated from `mac/project.yml`; it is not committed.

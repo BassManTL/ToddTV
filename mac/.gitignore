@@ -1,0 +1,9 @@
+ToddTV.xcodeproj/
+ToddTV/Info.plist
+.build/
+ToddTVCore/.build/
+ToddTVCore/.swiftpm/
+dist/
+xcuserdata/
+*.xcuserstate
+.DS_Store

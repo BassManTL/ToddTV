@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE tv SYSTEM "xmltv.dtd">
+<!-- Guide fixture for the ToddTV tests. "Now" in the tests is 2025-01-15 12:00:00 UTC. -->
+<tv generator-info-name="ToddTV test fixture">
+  <channel id="news.one">
+    <display-name>News One</display-name>
+  </channel>
+  <channel id="sports.two">
+    <display-name>Sports Two</display-name>
+  </channel>
+  <channel id="movies.three">
+    <display-name>Movies Three</display-name>
+  </channel>
+
+  <!-- news.one: UTC, with a programme from another day outside the window -->
+  <programme start="20250113090000 +0000" stop="20250113100000 +0000" channel="news.one">
+    <title lang="en">Two Days Ago</title>
+  </programme>
+  <programme start="20250115100000 +0000" stop="20250115113000 +0000" channel="news.one">
+    <title lang="en">Morning Bulletin</title>
+    <desc lang="en">Headlines and weather.</desc>
+    <category lang="en">News</category>
+  </programme>
+  <programme start="20250115113000 +0000" stop="20250115123000 +0000" channel="news.one">
+    <title lang="en">Midday News</title>
+  </programme>
+  <programme start="20250115123000 +0000" stop="20250115130000 +0000" channel="news.one">
+    <title lang="en">Weather &amp; Traffic</title>
+  </programme>
+  <programme start="20250118120000 +0000" stop="20250118130000 +0000" channel="news.one">
+    <title lang="en">Next Week</title>
+  </programme>
+
+  <!-- sports.two: other offsets, no offset at all, a CDATA title, two languages -->
+  <programme start="20250115073000 -0500" stop="20250115080000 -0500" channel="sports.two">
+    <title lang="en">Hockey Night</title>
+  </programme>
+  <programme start="20250115130000" stop="20250115140000" channel="sports.two">
+    <title lang="fr">Soiree du Hockey</title>
+    <title lang="en">Hockey Evening</title>
+  </programme>
+  <programme start="20250115140000 +01:00" stop="20250115150000 +01:00" channel="sports.two">
+    <title><![CDATA[Cup <Final> & Trophy]]></title>
+  </programme>
+
+  <!-- movies.three: a programme without a usable title, one with a bad time -->
+  <programme start="20250115110000 +0000" stop="20250115130000 +0000" channel="movies.three">
+    <desc lang="en">No title element.</desc>
+  </programme>
+  <programme start="soon" stop="20250115130000 +0000" channel="movies.three">
+    <title lang="en">Broken Start</title>
+  </programme>
+  <programme start="20250115130000 +0000" stop="20250115150000 +0000" channel="movies.three">
+    <title lang="en">Feature Presentation</title>
+  </programme>
+</tv>

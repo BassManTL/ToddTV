@@ -1,0 +1,7 @@
+{
+  "accounts": [
+    {"name": "First; One", "serverUrl": "https://first.example.com:8443", "username": "first-user", "password": "first-password"},
+    {"server": "http://second.example.com/base/player_api.php", "user": "second-user", "pass": "second-password"}
+  ],
+  "playlists": ["https://iptv-org.github.io/iptv/languages/eng.m3u"]
+}

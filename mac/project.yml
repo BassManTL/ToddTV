@@ -1,0 +1,65 @@
+# XcodeGen spec. Generate the Xcode project with `xcodegen` in this folder
+# (or run scripts/build.sh). ToddTV.xcodeproj is generated, not committed.
+name: ToddTV
+options:
+  bundleIdPrefix: io.github.bassmantl
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  ToddTVCore:
+    path: ToddTVCore
+targets:
+  ToddTV:
+    type: application
+    platform: macOS
+    sources:
+      - path: ToddTV
+      # Shared with the Windows app: the bundled fallback playlist and the config template.
+      - path: ../Assets/public-starter.m3u
+        buildPhase: resources
+      - path: ../xtream.example.json
+        buildPhase: resources
+    dependencies:
+      - package: ToddTVCore
+    info:
+      path: ToddTV/Info.plist
+      properties:
+        CFBundleDisplayName: ToddTV
+        CFBundleName: ToddTV
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSApplicationCategoryType: public.app-category.entertainment
+        LSMinimumSystemVersion: "14.0"
+        NSHumanReadableCopyright: ""
+        # IPTV catalogs and streams are often plain HTTP, and the A/V sync proxy runs on 127.0.0.1.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.bassmantl.ToddTV
+        PRODUCT_NAME: ToddTV
+        # Distributed as a zip outside the App Store: ad-hoc signed, no sandbox, so
+        # ~/Library/Application Support/ToddTV (the sources file) is readable and writable.
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        COMBINE_HIDPI_IMAGES: YES
+        # The teal accent (#21D0B2) in ToddTV/Assets.xcassets, for the system controls SwiftUI's tint does not reach.
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+schemes:
+  ToddTV:
+    build:
+      targets:
+        ToddTV: all
+    run:
+      config: Debug
+    archive:
+      config: Release
