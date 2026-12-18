@@ -1,6 +1,6 @@
 # ToddTV
 
-**[Download ToddTV for Windows](https://github.com/BassManTL/ToddTV/releases/latest/download/ToddTV-win-x64.zip)**
+**[Download ToddTV for Windows](https://github.com/BassManTL/ToddTV/releases/latest/download/ToddTV-win-x64.zip)** · **[Download ToddTV for Mac](https://github.com/BassManTL/ToddTV/releases/download/mac-v0.1.0/ToddTV-mac.zip)**
 
 ToddTV is a dark Windows IPTV player built in C# with WPF and Windows-native Media Foundation playback. Set up M3U and Xtream sources in Playlists settings. A fresh copy opens the public IPTV-org English playlist and can fall back to a bundled starter playlist. For Xtream streams that start with audio and no video, ToddTV tries the provider's direct stream when offered. Guide data loads in the background and the banner shows current and upcoming programs. [IPTV-org English playlist](https://iptv-org.github.io/iptv/languages/eng.m3u)
 
